@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>⚔️ A Jornada do Herói — RPG</title>
+<style>
+  *{box-sizing:border-box}
+  :root{
+    --panel:#151a2e; --line:#2b3255; --gold:#f2c14e;
+    --hp:#e05a5a; --mp:#4f8fe6; --xp:#6ed36e;
+    --text:#e9edfb; --muted:#8b93b8;
+  }
+  html,body{height:100%}
+  body{
+    margin:0; min-height:100vh;
+    background:radial-gradient(circle at 50% -10%, #2a3160 0%, #0b0d18 55%) fixed;
+    color:var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display:flex; align-items:center; justify-content:center;
+    padding:14px; -webkit-tap-highlight-color:transparent;
+  }
+  #app{width:100%; max-width:480px; display:flex; flex-direction:column; gap:12px}
+
+  /* ---------- HUD ---------- */
+  .hud{
+    display:flex; gap:6px;
+    background:linear-gradient(180deg,#1d2440,#151a2e);
+    border:1px solid var(--line); border-radius:14px;
+    padding:9px 6px;
+    box-shadow:0 8px 24px rgba(0,0,0,.45);
+  }
+  .hud > div{flex:1; text-align:center; font-size:10.5px; letter-spacing:.8px;
+    text-transform:uppercase; color:var(--muted); font-weight:700}
+  .hud b{display:block; color:var(--text); font-size:16px; letter-spacing:0; margin-top:2px}
+
+  /* ---------- PALCO ---------- */
+  .stage{
+    background:linear-gradient(180deg,#1a1f38,#101425);
+    border:1px solid var(--line); border-radius:18px;
+    padding:14px; display:flex; flex-direction:column; gap:10px;
+    box-shadow:0 14px 40px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
+  }
+  .fighter{display:flex; align-items:center; gap:12px; position:relative}
+  .fighter.player{flex-direction:row-reverse}
+  .fighter.player .bars{text-align:right}
+
+  .sprite{
+    font-size:46px; line-height:1; width:74px; height:74px; flex:0 0 auto;
+    display:flex; align-items:center; justify-content:center; border-radius:16px;
+    background:radial-gradient(circle at 50% 35%, #2c3560, #141a30);
+    border:1px solid var(--line);
+    filter:drop-shadow(0 6px 10px rgba(0,0,0,.55));
+  }
+  .sprite .emoji{display:block; animation:idle 2.6s ease-in-out infinite}
+  .fighter.player .sprite .emoji{animation-delay:-1.3s}
+  @keyframes idle{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+  .sprite.hit{animation:shake .36s ease}
+  @keyframes shake{
+    0%,100%{transform:translateX(0)}
+    20%{transform:translateX(-9px) rotate(-4deg)}
+    40%{transform:translateX(9px) rotate(4deg)}
+    60%{transform:translateX(-6px)}
+    80%{transform:translateX(6px)}
+  }
+
+  .bars{flex:1; display:flex; flex-direction:column; gap:5px; min-width:0}
+  .name{font-weight:800; font-size:14px; letter-spacing:.3px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .name small{color:var(--muted); font-weight:600; font-size:11px}
+
+  .bar{position:relative; height:19px; border-radius:10px; overflow:hidden;
+    background:#080b14; border:1px solid #262d4a}
+  .bar .fill{height:100%; width:100%; border-radius:9px; transition:width .35s ease}
+  .bar span{position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-size:10.5px; font-weight:800; letter-spacing:.5px; text-shadow:0 1px 2px #000}
+  .fill.hp{background:linear-gradient(180deg,#ff7b7b,#c33d3d)}
+  .fill.mp{background:linear-gradient(180deg,#7db4ff,#2f6ecb)}
+  .fill.xp{background:linear-gradient(180deg,#94ee94,#3f9e3f)}
+  .bar.xpbar{height:8px; border-radius:6px}
+
+  /* ---------- LOG ---------- */
+  .log{
+    height:104px; overflow-y:auto; padding:8px 10px;
+    background:#080b14; border:1px solid var(--line); border-radius:12px;
+    font-size:12.5px; line-height:1.55;
+    display:flex; flex-direction:column; gap:1px;
+    scrollbar-width:thin; scrollbar-color:#2b3255 transparent;
+  }
+  .log::-webkit-scrollbar{width:6px}
+  .log::-webkit-scrollbar-thumb{background:#2b3255; border-radius:3px}
+  .log .line{animation:fadeIn .22s ease}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+  .log .sys{color:#7f88ad; font-style:italic}
+  .log .good{color:#7ee07e}
+  .log .bad{color:#ff8a8a}
+  .log .loot{color:var(--gold)}
+  .log .level{color:#c99cff; font-weight:800}
+  .log .enemy{color:#ffb3b3}
+
+  /* ---------- AÇÕES ---------- */
+  .actions{display:grid; grid-template-columns:1fr 1fr; gap:9px}
+  button{
+    font:inherit; font-weight:800; font-size:14px; color:var(--text);
+    background:linear-gradient(180deg,#28305a,#1a2038);
+    border:1px solid #3a4372; border-radius:12px; padding:11px 8px;
+    cursor:pointer; transition:transform .08s, filter .15s;
+    box-shadow:0 4px 0 #0e1226, 0 6px 14px rgba(0,0,0,.35);
+  }
+  button small{display:block; font-size:10.5px; font-weight:700; color:var(--muted); margin-top:2px}
+  button:hover:not(:disabled){filter:brightness(1.2)}
+  button:active:not(:disabled){transform:translateY(3px); box-shadow:0 1px 0 #0e1226}
+  button:disabled{opacity:.35; cursor:not-allowed; filter:grayscale(.6)}
+  .b-attack{background:linear-gradient(180deg,#5a2c3a,#381a24); border-color:#7d3b4d}
+  .b-fire{background:linear-gradient(180deg,#5a3a1e,#38220f); border-color:#8a5a26}
+  .b-heal{background:linear-gradient(180deg,#1e4a34,#102a1e); border-color:#2f7a52}
+  .b-potion{background:linear-gradient(180deg,#3a2455,#221434); border-color:#5c3b85}
+  .b-defend{grid-column:1/-1; background:linear-gradient(180deg,#26364f,#16202f); border-color:#3d5577}
+
+  /* ---------- EFEITOS ---------- */
+  .float{
+    position:absolute; left:38px; top:-6px; transform:translateX(-50%);
+    font-weight:900; font-size:24px; pointer-events:none; z-index:5;
+    color:#ff7676; text-shadow:0 2px 6px #000, 0 0 14px rgba(255,60,60,.7);
+    animation:floatUp .95s ease-out forwards;
+  }
+  .float.crit{font-size:32px; color:#ffd166; text-shadow:0 2px 6px #000, 0 0 18px rgba(255,190,60,.9)}
+  .float.heal{color:#7ef0a0; text-shadow:0 2px 6px #000, 0 0 14px rgba(80,255,140,.7)}
+  @keyframes floatUp{
+    0%{opacity:0; transform:translate(-50%,12px) scale(.5)}
+    25%{opacity:1; transform:translate(-50%,0) scale(1.15)}
+    100%{opacity:0; transform:translate(-50%,-58px) scale(1)}
+  }
+
+  /* ---------- GAME OVER ---------- */
+  .overlay{
+    position:fixed; inset:0; z-index:50;
+    background:rgba(5,7,14,.86); backdrop-filter:blur(4px);
+    display:flex; align-items:center; justify-content:center; padding:20px;
+    animation:fadeIn .35s ease;
+  }
+  .overlay.hidden{display:none}
+  .overlay-card{
+    width:100%; max-width:380px; text-align:center;
+    background:linear-gradient(180deg,#1e2440,#12162a);
+    border:1px solid var(--line); border-radius:20px; padding:26px 22px;
+    box-shadow:0 24px 60px rgba(0,0,0,.7);
+  }
+  .overlay-card h1{margin:0 0 14px; font-size:23px}
+  .overlay-card p{margin:8px 0; color:var(--muted); font-size:14px; line-height:1.6}
+  .overlay-card b{color:var(--text)}
+  .overlay-card .gold{color:var(--gold)}
+  .overlay-card button{margin-top:20px; width:100%; padding:14px}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div class="hud">
+    <div>Nível<b id="lvl">1</b></div>
+    <div>Onda<b id="wave">1</b></div>
+    <div>Ouro<b id="gold">0</b></div>
+  </div>
+
+  <div class="stage">
+    <!-- INIMIGO -->
+    <div class="fighter enemy" id="enemyBox">
+      <div class="sprite" id="enemySprite"><span class="emoji">🟢</span></div>
+      <div class="bars">
+        <div class="name" id="enemyName">Slime</div>
+        <div class="bar"><div class="fill hp" id="enemyHpFill"></div><span id="enemyHpText">30 / 30</span></div>
+      </div>
+    </div>
+
+    <div class="log" id="log"></div>
+
+    <!-- JOGADOR -->
+    <div class="fighter player" id="playerBox">
+      <div class="sprite" id="playerSprite"><span class="emoji">🧙</span></div>
+      <div class="bars">
+        <div class="name">Herói</div>
+        <div class="bar"><div class="fill hp" id="playerHpFill"></div><span id="playerHpText">100 / 100</span></div>
+        <div class="bar"><div class="fill mp" id="playerMpFill"></div><span id="playerMpText">30 / 30</span></div>
+        <div class="bar xpbar"><div class="fill xp" id="xpFill"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button id="btnAttack" class="b-attack">⚔️ Atacar<small>dano físico</small></button>
+    <button id="btnFire" class="b-fire">🔥 Bola de Fogo<small>8 MP</small></button>
+    <button id="btnHeal" class="b-heal">✨ Curar<small>12 MP</small></button>
+    <button id="btnPotion" class="b-potion">🧪 Poção<small>x3</small></button>
+    <button id="btnDefend" class="b-defend">🛡️ Defender<small>reduz dano em 65% e recupera 6 MP</small></button>
+  </div>
+</div>
+
+<!-- GAME OVER -->
+<div class="overlay hidden" id="overlay">
+  <div class="overlay-card">
+    <h1>💀 Fim da Jornada</h1>
+    <p>Você chegou até a <b>onda <span id="finalWave">1</span></b><br>e alcançou o <b>nível <span id="finalLevel">1</span></b>.</p>
+    <p class="gold">🪙 <span id="finalGold">0</span> de ouro acumulado</p>
+    <button id="btnRestart">🔄 Jogar Novamente</button>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   UTILITÁRIOS
+   ========================================================= */
+const $       = id => document.getElementById(id);
+const rand    = (a, b) => a + Math.random() * (b - a);
+const randInt = (a, b) => Math.floor(rand(a, b + 1));
+const sleep   = ms => new Promise(r => setTimeout(r, ms));
+const clamp   = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* =========================================================
+   DADOS DOS MONSTROS (ordem crescente de dificuldade)
+   ========================================================= */
+const ENEMIES = [
+  { name:'Slime',     icon:'🟢', hp:30,  atk:8,  def:2,  xp:12,  gold:6   },
+  { name:'Goblin',    icon:'👺', hp:45,  atk:12, def:4,  xp:20,  gold:12  },
+  { name:'Lobo',      icon:'🐺', hp:58,  atk:16, def:5,  xp:30,  gold:18  },
+  { name:'Esqueleto', icon:'💀', hp:72,  atk:20, def:8,  xp:42,  gold:26  },
+  { name:'Orc',       icon:'👹', hp:95,  atk:26, def:11, xp:58,  gold:38  },
+  { name:'Espectro',  icon:'👻', hp:110, atk:32, def:12, xp:74,  gold:50  },
+  { name:'Golem',     icon:'🗿', hp:140, atk:34, def:19, xp:92,  gold:66  },
+  { name:'Dragão',    icon:'🐲', hp:185, atk:42, def:20, xp:130, gold:100 }
+];
+
+/* =========================================================
+   ESTADO DO JOGO
+   ========================================================= */
+const state = {
+  wave: 0,
+  inBattle: false,
+  busy: false,
+  over: false,
+  player: null,
+  enemy: null
+};
+
+function newPlayer(){
+  return {
+    level: 1,
+    hp: 100, maxHp: 100,
+    mp: 30,  maxMp: 30,
+    atk: 12, def: 5,
+    xp: 0, xpNext: 30,
+    gold: 0, potions: 3,
+    defending: false
+  };
+}
+
+/* =========================================================
+   LOG
+   ========================================================= */
+function log(msg, cls){
+  const box = $('log');
+  const d = document.createElement('div');
+  d.className = 'line ' + (cls || '');
+  d.innerHTML = msg;
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+  while (box.children.length > 80) box.removeChild(box.firstChild);
+}
+
+/* =========================================================
+   RENDERIZAÇÃO
+   ========================================================= */
+function render(){
+  const p = state.player, e = state.enemy;
+
+  $('lvl').textContent  = p.level;
+  $('wave').textContent = Math.max(1, state.wave);
+  $('gold').textContent = p.gold;
+
+  /* --- jogador --- */
+  $('playerHpFill').style.width = clamp(p.hp / p.maxHp * 100, 0, 100) + '%';
+  $('playerHpText').textContent = `${Math.max(0, Math.ceil(p.hp))} / ${p.maxHp}`;
+  $('playerMpFill').style.width = clamp(p.mp / p.maxMp * 100, 0, 100) + '%';
+  $('playerMpText').textContent = `${Math.max(0, Math.floor(p.mp))} / ${p.maxMp}`;
+  $('xpFill').style.width = clamp(p.xp / p.xpNext * 100, 0, 100) + '%';
+
+  /* --- inimigo --- */
+  if (e){
+    $('enemyName').innerHTML = e.name + (e.boss ? ' <small>👑 CHEFE</small>' : '');
+    $('enemySprite').querySelector('.emoji').textContent = e.icon;
+    $('enemyHpFill').style.width = clamp(e.hp / e.maxHp * 100, 0, 100) + '%';
+    $('enemyHpText').textContent = `${Math.max(0, Math.ceil(e.hp))} / ${e.maxHp}`;
+  }
+
+  updateButtons();
+}
+
+function updateButtons(){
+  const on = state.inBattle && !state.busy && !state.over;
+  const p = state.player;
+  $('btnAttack').disabled = !on;
+  $('btnFire').disabled   = !on || p.mp < 8;
+  $('btnHeal').disabled   = !on || p.mp < 12;
+  $('btnPotion').disabled = !on || p.potions <= 0;
+  $('btnDefend').disabled = !on;
+  $('btnPotion').querySelector('small').textContent = 'x' + p.potions;
+}
+
+/* =========================================================
+   EFEITOS VISUAIS
+   ========================================================= */
+function floatText(boxId, text, cls){
+  const box = $(boxId);
+  const el = document.createElement('div');
+  el.className = 'float ' + (cls || '');
+  el.textContent = text;
+  box.appendChild(el);
+  setTimeout(() => el.remove(), 980);
+}
+
+function shakeSprite(spriteId){
+  const s = $(spriteId);
+  s.classList.remove('hit');
+  void s.offsetWidth;          // força reflow para reiniciar a animação
+  s.classList.add('hit');
+}
+
+/* =========================================================
+   CRIAÇÃO DE INIMIGOS
+   ========================================================= */
+function spawnEnemy(){
+  const w = state.wave;
+  const isBoss = w % 5 === 0;
+
+  // Escolhe o tipo conforme a onda (2 ondas por "tier")
+  const maxTier = Math.min(Math.floor((w - 1) / 2), ENEMIES.length - 1);
+  const minTier = Math.max(0, maxTier - 1);
+  const base = ENEMIES[randInt(minTier, maxTier)];
+
+  const sHp  = 1 + (w - 1) * 0.15;
+  const sAtk = 1 + (w - 1) * 0.10;
+  const sDef = 1 + (w - 1) * 0.10;
+
+  const hpMul  = isBoss ? 1.5  : 1;
+  const atkMul = isBoss ? 1.15 : 1;
+
+  const e = {
+    name:  (isBoss ? 'Chefe ' : '') + base.name,
+    icon:  base.icon,
+    boss:  isBoss,
+    maxHp: Math.round(base.hp  * sHp  * hpMul),
+    atk:   Math.round(base.atk * sAtk * atkMul),
+    def:   Math.round(base.def * sDef),
+    xp:    Math.round(base.xp   * (1 + (w - 1) * 0.14)) * (isBoss ? 2 : 1),
+    gold:  Math.round(base.gold * (1 + (w - 1) * 0.14)) * (isBoss ? 2 : 1)
+  };
+  e.hp = e.maxHp;
+
+  state.enemy = e;
+}
+
+/* =========================================================
+   FLUXO DE BATALHA
+   ========================================================= */
+function startWave(){
+  state.wave++;
+  spawnEnemy();
+  state.inBattle = true;
+  state.busy = false;
+  state.player.defending = false;
+
+  render();
+  log(`— <b>Onda ${state.wave}</b> — ${state.enemy.boss ? '👑 Um chefe surge: ' : 'Um '}${state.enemy.name} aparece!`, 'sys');
+}
+
+function canAct(){
+  return state.inBattle && !state.busy && !state.over;
+}
+
+/* --- ATAQUE BÁSICO --- */
+async function doAttack(){
+  if (!canAct()) return;
+  state.busy = true; updateButtons();
+
+  const p = state.player, e = state.enemy;
+  const crit = Math.random() < 0.15;
+  let dmg = Math.max(1, Math.round(p.atk * rand(0.9, 1.1) - e.def * 0.5));
+  if (crit) dmg = Math.round(dmg * 1.8);
+
+  e.hp -= dmg;
+  shakeSprite('enemySprite');
+  floatText('enemyBox', '-' + dmg, crit ? 'crit' : '');
+  log(`⚔️ Você ataca e causa <b>${dmg}</b> de dano${crit ? ' — 💥 CRÍTICO!' : '.'}`);
+  render();
+  await sleep(620);
+
+  await afterPlayerAction();
+}
+
+/* --- BOLA DE FOGO --- */
+async function doFire(){
+  if (!canAct() || state.player.mp < 8) return;
+  state.busy = true; updateButtons();
+
+  const p = state.player, e = state.enemy;
+  p.mp -= 8;
+
+  let dmg = Math.max(1, Math.round(p.atk * 1.8 * rand(0.92, 1.08) - e.def * 0.3));
+  e.hp -= dmg;
+  shakeSprite('enemySprite');
+  floatText('enemyBox', '-' + dmg, 'crit');
+  log(`🔥 Bola de Fogo causa <b>${dmg}</b> de dano mágico!`);
+  render();
+  await sleep(650);
+
+  await afterPlayerAction();
+}
+
+/* --- CURA --- */
+async function doHeal(){
+  if (!canAct() || state.player.mp < 12) return;
+  state.busy = true; updateButtons();
+
+  const p = state.player;
+  p.mp -= 12;
+  const amount = Math.min(p.maxHp - p.hp, Math.round(p.maxHp * 0.30) + 10);
+  p.hp += amount;
+
+  floatText('playerBox', '+' + amount, 'heal');
+  log(`✨ Você se cura em <b>${amount}</b> de HP.`, 'good');
+  render();
+  await sleep(620);
+
+  await afterPlayerAction();
+}
+
+/* --- POÇÃO --- */
+async function doPotion(){
+  if (!canAct() || state.player.potions <= 0) return;
+  state.busy = true; updateButtons();
+
+  const p = state.player;
+  p.potions--;
+  const amount = Math.min(p.maxHp - p.hp, Math.round(p.maxHp * 0.40));
+  p.hp += amount;
+
+  floatText('playerBox', '+' + amount, 'heal');
+  log(`🧪 Poção restaura <b>${amount}</b> de HP. (${p.potions} restantes)`, 'good');
+  render();
+  await sleep(620);
+
+  await afterPlayerAction();
+}
+
+/* --- DEFENDER --- */
+async function doDefend(){
+  if (!canAct()) return;
+  state.busy = true; updateButtons();
+
+  const p = state.player;
+  p.defending = true;
+  const mpBack = Math.min(6, p.maxMp - p.mp);
+  p.mp += mpBack;
+
+  log(`🛡️ Você se protege e recupera <b>${mpBack}</b> de MP.`, 'sys');
+  render();
+  await sleep(550);
+
+  await afterPlayerAction();
+}
+
+/* --- DEPOIS DA AÇÃO DO JOGADOR --- */
+async function afterPlayerAction(){
+  if (state.enemy.hp <= 0){ await victory(); return; }
+
+  await enemyTurn();
+
+  if (state.player.hp <= 0){ await defeat(); return; }
+
+  state.busy = false;
+  updateButtons();
+}
+
+/* --- TURNO DO INIMIGO --- */
+async function enemyTurn(){
+  const p = state.player, e = state.enemy;
+  await sleep(280);
+
+  let dmg = Math.max(1, Math.round(e.atk * rand(0.9, 1.1) - p.def * 0.8));
+  if (p.defending) dmg = Math.max(1, Math.round(dmg * 0.35));
+  p.defending = false;
+
+  p.hp -= dmg;
+  shakeSprite('playerSprite');
+  floatText('playerBox', '-' + dmg, '');
+  log(`${e.icon} ${e.name} ataca e causa <b>${dmg}</b> de dano.`, 'enemy');
+  render();
+  await sleep(700);
+}
+
+/* --- VITÓRIA --- */
+async function victory(){
+  state.inBattle = false;
+  state.busy = true;
+  updateButtons();
+
+  const p = state.player, e = state.enemy;
+  log(`✅ Você derrotou ${e.name}!`, 'good');
+
+  // Recuperação parcial entre ondas
+  const hpBack = Math.round(p.maxHp * 0.10);
+  const mpBack = Math.round(p.maxMp * 0.25);
+  p.hp = Math.min(p.maxHp, p.hp + hpBack);
+  p.mp = Math.min(p.maxMp, p.mp + mpBack);
+
+  p.gold += e.gold;
+  p.xp   += e.xp;
+
+  // Chance de achar poção
+  let foundPotion = false;
+  if (Math.random() < 0.35){ p.potions++; foundPotion = true; }
+
+  log(`+${e.xp} XP · +${e.gold} 🪙 · +${hpBack} HP · +${mpBack} MP` + (foundPotion ? ' · 🧪 Poção encontrada!' : ''), 'loot');
+  render();
+
+  // Level up
+  let leveled = false;
+  while (p.xp >= p.xpNext){
+    p.xp -= p.xpNext;
+    p.level++;
+    p.maxHp += 18;
+    p.maxMp += 6;
+    p.atk   += 4;
+    p.def   += 2;
+    p.hp = p.maxHp;
+    p.mp = p.maxMp;
+    p.xpNext = Math.floor(p.xpNext * 1.35);
+    leveled = true;
+  }
+  if (leveled){
+    log(`✨ <b>SUBIU DE NÍVEL!</b> Agora você é nível ${p.level}. Atributos totalmente restaurados.`, 'level');
+  }
+  render();
+
+  await sleep(1300);
+  startWave();
+}
+
+/* --- DERROTA --- */
+async function defeat(){
+  state.over = true;
+  state.inBattle = false;
+  state.busy = true;
+  updateButtons();
+
+  log('💀 Você foi derrotado... a jornada termina aqui.', 'bad');
+  render();
+
+  await sleep(700);
+
+  $('finalWave').textContent  = state.wave;
+  $('finalLevel').textContent = state.player.level;
+  $('finalGold').textContent  = state.player.gold;
+  $('overlay').classList.remove('hidden');
+}
+
+/* =========================================================
+   INICIALIZAÇÃO / REINÍCIO
+   ========================================================= */
+function restart(){
+  state.wave = 0;
+  state.over = false;
+  state.busy = false;
+  state.inBattle = false;
+  state.player = newPlayer();
+  state.enemy  = null;
+
+  $('log').innerHTML = '';
+  $('overlay').classList.add('hidden');
+
+  render();
+  startWave();
+}
+
+/* =========================================================
+   EVENTOS
+   ========================================================= */
+$('btnAttack').addEventListener('click', doAttack);
+$('btnFire').addEventListener('click', doFire);
+$('btnHeal').addEventListener('click', doHeal);
+$('btnPotion').addEventListener('click', doPotion);
+$('btnDefend').addEventListener('click', doDefend);
+$('btnRestart').addEventListener('click', restart);
+
+/* Atalhos de teclado */
+document.addEventListener('keydown', ev => {
+  const map = { '1':'btnAttack', '2':'btnFire', '3':'btnHeal', '4':'btnPotion', '5':'btnDefend' };
+  const id = map[ev.key];
+  if (id && !$(id).disabled) $(id).click();
+});
+
+/* Começa! */
+restart();
+</script>
+</body>
+</html>
